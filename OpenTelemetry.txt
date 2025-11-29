@@ -1,0 +1,206 @@
+﻿✅ High-Level Summary
+
+Your application:
+
+Collects Logs, Traces, and Metrics
+
+Uses OpenTelemetry SDK
+
+Exports:
+
+Logs → Console + OTLP
+
+Traces → Console + OTLP
+
+Metrics → Prometheus /metrics endpoint
+
+Thats a full OpenTelemetry pipeline.
+
+🟦 1. LOGGING SETUP
+builder.Logging.ClearProviders();
+builder.Logging.AddOpenTelemetry(o =>
+{
+    o.IncludeScopes = true;
+    o.ParseStateValues = true;
+
+    o.AddConsoleExporter();
+    o.AddOtlpExporter();
+});
+
+What this means:
+
+✔ Removes all default loggers (ConsoleLogger, DebugLogger, EventSourceLogger)
+✔ Uses only OpenTelemetry logging
+✔ Logs will:
+
+show up in your terminal console
+
+be sent to an OTLP endpoint (Jaeger, Collector, etc.)
+
+Example of what you see in console:
+info: Microsoft.AspNetCore.Hosting.Diagnostics
+      Request starting HTTP GET /
+
+🟦 2. TRACING SETUP
+.WithTracing(t =>
+{
+    t.AddAspNetCoreInstrumentation();
+    t.AddHttpClientInstrumentation();
+
+    t.AddConsoleExporter();
+    t.AddOtlpExporter();
+})
+
+What this means:
+✔ This collects traces/spans for:
+
+Incoming HTTP requests (/)
+
+Outgoing HTTP requests (HttpClient calls)
+
+✔ ConsoleExporter prints spans in the terminal
+
+example:
+
+Span: GET / 200 OK
+Duration: 3ms
+
+✔ OtlpExporter sends traces to:
+
+OpenTelemetry Collector
+
+Jaeger (via Collector)
+
+Zipkin (via Collector)
+
+Grafana Tempo
+
+New Relic
+
+Datadog OTLP endpoint
+
+etc.
+
+🟦 3. METRICS SETUP
+.WithMetrics(m =>
+{
+    m.AddAspNetCoreInstrumentation();
+    m.AddHttpClientInstrumentation();
+    m.AddRuntimeInstrumentation();
+
+    m.AddPrometheusExporter();
+})
+
+✔ This collects metrics for:
+ASP.NET Core
+
+request count
+
+request duration
+
+request size
+
+response size
+
+HttpClient
+
+outgoing request duration
+
+number of requests
+
+Runtime (GC, CPU, memory)
+
+GC heap size
+
+GC collections count
+
+threadpool threads
+
+exceptions count
+
+CPU time
+
+✔ Exposes Prometheus /metrics endpoint
+
+You map it here:
+
+app.MapPrometheusScrapingEndpoint();
+
+
+Then visit:
+
+👉 https://localhost:7105/metrics
+
+You will see output like:
+
+# HELP http_server_request_duration ...
+# HELP process_cpu_seconds_total ...
+# HELP runtime_gc_heap_size ...
+
+🟦 4. THE WEB APPLICATION
+app.MapGet("/", () => "Hello with OpenTelemetry!");
+
+
+Every time you hit /, OpenTelemetry will generate:
+
+✔ A Trace (span)
+
+Visible in console + OTLP
+
+✔ Several Metrics
+
+Visible at /metrics
+
+✔ Logs
+
+Visible in console + OTLP
+
+🟦 5. PROMETHEUS ENDPOINT
+app.MapPrometheusScrapingEndpoint();
+
+
+This creates:
+
+👉 /metrics
+
+Prometheus scrapes that endpoint every few seconds.
+
+🟦 6. Exporters Summary
+✨ Logs Export
+
+Console
+
+OTLP
+
+✨ Traces Export
+
+Console
+
+OTLP
+
+✨ Metrics Export
+
+Prometheus via /metrics
+
+🟦 Final Diagram: What Your App Produces
+
+   ┌────────────────┐         ┌──────────────┐
+   │   .NET App      │        │ Console       │
+   │ (Otel enabled)  │ -----> │ (Traces/Logs) │
+   └────────────────┘         └──────────────┘
+          │
+          │ OTLP Export (Traces + Logs)
+          ▼
+   ┌─────────────────────┐
+   │ OpenTelemetry       │
+   │ Collector / Jaeger  │
+   └─────────────────────┘
+
+          ▲
+          │ Prometheus scrape
+          │ (Metrics)
+          ▼
+   ┌─────────────────────┐
+   │ Prometheus          │
+   │ (http_metrics etc.) │
+   └─────────────────────┘
